@@ -9,6 +9,7 @@ export const env = {
   port: num(process.env.PORT, 4000),
   mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/moto_tn',
   jwtSecret: process.env.JWT_SECRET ?? '',
+  clerkSecretKey: process.env.CLERK_SECRET_KEY ?? '',
   googleServerKey: process.env.GOOGLE_SERVER_KEY ?? '',
   googleBrowserKey: process.env.GOOGLE_BROWSER_KEY ?? '',
   pricePerKm: num(process.env.PRICE_PER_KM_MILLIMES, 500),

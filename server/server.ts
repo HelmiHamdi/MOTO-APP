@@ -35,6 +35,10 @@ if (env.jwtSecret.length < 32) {
   fail('JWT_SECRET manquant ou trop court (32 caractères minimum)', 'Ajoute-le dans le fichier .env, puis relance le serveur.');
   process.exit(1);
 }
+if (!env.clerkSecretKey) {
+  fail('CLERK_SECRET_KEY manquante', 'Copie la clé secrète (sk_test_...) depuis dashboard.clerk.com → API keys dans server/.env, puis relance.');
+  process.exit(1);
+}
 ok('Configuration .env chargée');
 
 try {
