@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
 import { AuthScreen, ErrorBox } from '@/components/auth/AuthScreen';
 import { useAuth } from '@/context/AuthContext';
-import { useEmailOtp } from '@/hooks/useEmailOtp';
+import { resendsLeft, useEmailOtp } from '@/hooks/useEmailOtp';
 import { authApi } from '@/services/api';
 import { colors } from '@/constants/colors';
 import { errorMessage } from '@/utils/format';
@@ -26,6 +26,7 @@ export default function VerifyOtp() {
   const [sending, setSending] = useState(true);
   const [timer, setTimer] = useState(60);
   const sent = useRef(false);
+  const left = resendsLeft(email);
 
   // Envoi du code à l'ouverture de l'écran (une seule fois, quand Clerk est prêt)
   useEffect(() => {
@@ -88,10 +89,12 @@ export default function VerifyOtp() {
 
       <View className="flex-row items-center justify-center gap-1">
         <Text className="text-muted">Vous n'avez rien reçu ?</Text>
-        {timer > 0 ? (
+        {!sending && left === 0 ? (
+          <Text className="font-semibold text-muted">Limite d'envois atteinte</Text>
+        ) : timer > 0 ? (
           <Text className="font-semibold text-muted">Renvoyer dans {timer}s</Text>
         ) : (
-          <Pressable onPress={resend} hitSlop={8}><Text className="font-semibold text-brand">Renvoyer le code</Text></Pressable>
+          <Pressable onPress={resend} hitSlop={8}><Text className="font-semibold text-brand">Renvoyer le code ({left})</Text></Pressable>
         )}
       </View>
       <Text className="text-center text-xs text-muted">Pensez à vérifier vos spams.</Text>

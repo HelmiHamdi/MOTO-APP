@@ -41,3 +41,30 @@ export const driverApi = {
   setStatus: (id: string, status: string) => request<Ride>(`/driver/rides/${id}/status`, { status }),
   stats: () => request<DriverStats>('/driver/stats'),
 };
+
+export type AdminStats = {
+  clients: number; drivers: number; online: number; active: number;
+  disputes: number; completed: number; totalMillimes: number;
+};
+export type AdminUser = {
+  _id: string; name: string; email?: string; phone: string; blocked?: boolean;
+  driver?: { approved?: boolean; online?: boolean; plate?: string; motoModel?: string; cin?: string; license?: string };
+  stats?: { total: number; completed: number; disputed: number; totalMillimes: number; rating?: number | null };
+};
+export type AdminRide = {
+  _id: string; status: string; priceMillimes: number; createdAt: string; adminNote?: string | null;
+  client?: { name: string; phone: string } | null;
+  driver?: { name: string; phone: string } | null;
+  feedback?: { rating?: number; comment?: string };
+};
+
+export const adminApi = {
+  stats: () => request<AdminStats>('/admin/stats'),
+  users: (role: 'client' | 'driver') => request<AdminUser[]>(`/admin/users?role=${role}`),
+  updateUser: (id: string, changes: { approved?: boolean; blocked?: boolean }) =>
+    request<Ok>(`/admin/users/${id}`, changes, 'PATCH'),
+  rides: (status?: string) => request<AdminRide[]>(`/admin/rides${status ? `?status=${status}` : ''}`),
+  cancelRide: (id: string) => request<unknown>(`/admin/rides/${id}/cancel`, {}),
+  addNote: (id: string, note: string) => request<Ok>(`/admin/rides/${id}/note`, { note }),
+  liveDrivers: () => request<AdminUser[]>('/admin/live'),
+};
