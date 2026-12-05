@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moto TN · Administration</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body class="bg-gray-100 text-gray-900">
+<form id="login" class="max-w-sm mx-auto mt-24 bg-white p-6 rounded-2xl shadow hidden">
+  <h1 class="text-2xl font-bold text-red-600 mb-4">Moto TN · Admin</h1>
+  <input name="phone" placeholder="Téléphone" class="w-full border rounded-lg p-3 mb-2" required>
+  <input name="password" type="password" placeholder="Mot de passe" class="w-full border rounded-lg p-3 mb-2" required>
+  <button class="w-full bg-red-600 text-white rounded-lg p-3 font-bold">Se connecter</button>
+</form>
+<div id="app" class="hidden">
+  <header class="bg-gray-900 text-white p-3 flex flex-wrap gap-2 items-center">
+    <b class="mr-4">Moto TN</b>
+    <nav id="nav" class="flex flex-wrap gap-1"></nav>
+    <button id="logout" class="ml-auto underline">Déconnexion</button>
+  </header>
+  <main class="p-4">
+    <div id="mapBox" class="hidden bg-white rounded-xl shadow mb-4"><div id="map" class="h-96 rounded-xl"></div></div>
+    <div id="view"></div>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const dt = (m) => ((m || 0) / 1000).toFixed(3) + ' DT';
+const date = (d) => d ? new Date(d).toLocaleString('fr-FR') : '';
+const LABEL = { searching: 'Recherche', accepted: 'Acceptée', arrived: 'Au départ', started: 'En cours', completed: 'À confirmer', confirmed: 'Arrivé OK', disputed: 'Arrivé NON', cancelled: 'Annulée', no_driver: 'Sans chauffeur' };
+const TABS = { dashboard: 'Tableau de bord', live: 'Temps réel', drivers: 'Chauffeurs', clients: 'Clients', rides: 'Historique des courses' };
+let token, tab = 'dashboard', rideFilter = {}, socket, map, markers = new Map(), live = new Map();
+try { token = sessionStorage.getItem('token'); } catch {}
+
+async function api(path, body, method = body ? 'POST' : 'GET') {
+  const r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: body && JSON.stringify(body) });
+  const data = await r.json();
+  if (r.status === 401 && path !== '/auth/login') logout();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+function logout() { try { sessionStorage.removeItem('token'); } catch {} location.reload(); }
+$('logout').onclick = logout;
+$('login').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('/auth/login', Object.fromEntries(new FormData(e.target)));
+    if (r.user.role !== 'admin') throw new Error('Compte non administrateur');
+    token = r.token;
+    try { sessionStorage.setItem('token', token); } catch {}
+    start();
+  } catch (err) { alert(err.message); }
+};
+
+const table = (head, rows) => `<div class="bg-white rounded-xl shadow overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50"><tr>${head.map((h) => `<th class="text-left p-2">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr class="border-t align-top">${r.map((c) => `<td class="p-2">${c}</td>`).join('')}</tr>`).join('') || `<tr><td class="p-4 text-gray-500" colspan="${head.length}">Aucune donnée</td></tr>`}</tbody></table></div>`;
+const btn = (label, action, id, color = 'bg-gray-800') => `<button data-action="${action}" data-id="${esc(id)}" class="${color} text-white rounded px-2 py-1 m-0.5 text-xs">${label}</button>`;
+const person = (u) => u ? `${esc(u.name)}<br><span class="text-gray-500">${esc(u.phone)}</span>` : '—';
+
+const views = {
+  async dashboard() {
+    const s = await api('/admin/stats');
+    const cards = [['Clients', s.clients], ['Chauffeurs', s.drivers], ['Chauffeurs en ligne', s.online], ['Courses actives', s.active], ['Courses terminées', s.completed], ['Réclamations à traiter', s.disputes], ['Montant total des courses', dt(s.totalMillimes)]];
+    return `<div class="grid grid-cols-2 md:grid-cols-4 gap-3">${cards.map(([l, v]) => `<div class="bg-white rounded-xl shadow p-4"><div class="text-gray-500 text-sm">${l}</div><div class="text-2xl font-bold">${v}</div></div>`).join('')}</div>`;
+  },
+  async live() {
+    const list = await api('/admin/live');
+    live = new Map(list.map((d) => {
+      const c = d.driver.location?.coordinates;
+      return [d._id, { driverId: d._id, name: d.name, phone: d.phone, plate: d.driver.plate, busy: !!d.driver.currentRide, lat: c?.[1], lng: c?.[0], at: d.driver.locationAt }];
+    }));
+    drawMarkers();
+    return liveTable();
+  },
+  async drivers() {
+    const list = await api('/admin/users?role=driver');
+    return table(['Chauffeur', 'CIN / Permis', 'Moto', 'État', 'Courses faites', 'Montant', 'Note', 'Réclam.', 'Actions'], list.map((u) => [
+      person(u) + `<br><span class="text-xs text-gray-400">inscrit le ${date(u.createdAt)}</span>`,
+      `${esc(u.driver.cin)}<br>${esc(u.driver.license)}`,
+      `${esc(u.driver.motoModel)}<br>${esc(u.driver.plate)}`,
+      u.blocked ? '⛔ Bloqué' : !u.driver.approved ? '⏳ À valider' : u.driver.online ? (u.driver.currentRide ? '🟠 En course' : '🟢 Libre') : '⚪ Hors ligne',
+      `<b>${u.stats.completed}</b> / ${u.stats.total}`, dt(u.stats.totalMillimes), u.stats.rating ? u.stats.rating.toFixed(1) + ' ★' : '—', u.stats.disputed,
+      btn(u.driver.approved ? 'Suspendre' : 'Valider', u.driver.approved ? 'unapprove' : 'approve', u._id, u.driver.approved ? 'bg-orange-600' : 'bg-green-600') +
+      btn(u.blocked ? 'Débloquer' : 'Bloquer', u.blocked ? 'unblock' : 'block', u._id, 'bg-red-600') + btn('Historique', 'ofDriver', u._id),
+    ]));
+  },
+  async clients() {
+    const list = await api('/admin/users?role=client');
+    return table(['Client', 'Inscription', 'Demandes', 'Courses faites', 'Dépenses', 'Réclam.', 'Actions'], list.map((u) => [
+      person(u) + (u.blocked ? ' ⛔' : ''), date(u.createdAt), u.stats.total, u.stats.completed, dt(u.stats.totalMillimes), u.stats.disputed,
+      btn(u.blocked ? 'Débloquer' : 'Bloquer', u.blocked ? 'unblock' : 'block', u._id, 'bg-red-600') + btn('Historique', 'ofClient', u._id),
+    ]));
+  },
+  async rides() {
+    const list = await api('/admin/rides?' + new URLSearchParams(rideFilter));
+    const options = `<option value="">Tous les statuts</option>` + Object.entries(LABEL).map(([k, v]) => `<option value="${k}" ${rideFilter.status === k ? 'selected' : ''}>${v}</option>`).join('');
+    return `<div class="mb-2"><select id="status" class="border rounded p-2">${options}</select> ${btn('Tout afficher', 'allRides', '')}</div>` +
+      table(['Date', 'Client', 'Chauffeur', 'Trajet', 'Km', 'Tarif', 'Statut', 'Réponse client', 'Actions'], list.map((r) => [
+        date(r.createdAt), person(r.client), person(r.driver),
+        `De : ${esc(r.pickup.address)}<br>Vers : ${esc(r.dropoff.address)}`, r.distanceKm.toFixed(2), dt(r.priceMillimes), LABEL[r.status],
+        r.feedback ? `<b>${r.feedback.ok ? 'OK' : 'NON'}</b> ${r.feedback.rating ? r.feedback.rating + ' ★' : ''}<br>${esc(r.feedback.comment)}${r.adminNote ? `<br><i>Traité : ${esc(r.adminNote)}</i>` : ''}` : '—',
+        (['searching', 'accepted', 'arrived', 'started', 'completed'].includes(r.status) ? btn('Annuler', 'cancel', r._id, 'bg-red-600') : '') + (r.status === 'disputed' ? btn('Traiter', 'note', r._id) : ''),
+      ]));
+  },
+};
+
+const liveTable = () => table(['Chauffeur', 'Moto', 'État', 'Dernière position'], [...live.values()].map((d) => [person({ name: d.name, phone: d.phone }), esc(d.plate), d.busy ? '🟠 En course' : '🟢 Libre', date(d.at) + (d.at && Date.now() - new Date(d.at) > 60000 ? ' ⚠️ signal perdu' : '')]));
+
+function drawMarkers() {
+  if (!map) return;
+  for (const [id, m] of markers) if (!live.has(id)) { m.setMap(null); markers.delete(id); }
+  for (const d of live.values()) {
+    if (d.lat == null) continue;
+    const m = markers.get(d.driverId) ?? new google.maps.Marker({ map });
+    m.setPosition({ lat: d.lat, lng: d.lng });
+    m.setTitle(`${d.name} (${d.busy ? 'en course' : 'libre'})`);
+    m.setLabel(d.busy ? 'C' : 'L');
+    markers.set(d.driverId, m);
+  }
+}
+
+let seq = 0;
+async function render() {
+  const mine = ++seq;
+  $('nav').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-tab="${k}" class="px-3 py-1 rounded ${k === tab ? 'bg-red-600' : ''}">${v}</button>`).join('');
+  $('mapBox').classList.toggle('hidden', tab !== 'live' || !map);
+  try {
+    const html = await views[tab]();
+    if (mine === seq) $('view').innerHTML = html;
+  } catch (e) { $('view').textContent = e.message; }
+}
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-tab],[data-action]');
+  if (!el) return;
+  const { action, id } = el.dataset;
+  if (el.dataset.tab) { tab = el.dataset.tab; rideFilter = {}; return render(); }
+  try {
+    const patch = { approve: { approved: true }, unapprove: { approved: false }, block: { blocked: true }, unblock: { blocked: false } }[action];
+    if (patch) { if (!confirm('Confirmer ?')) return; await api('/admin/users/' + id, patch, 'PATCH'); }
+    if (action === 'ofDriver') { tab = 'rides'; rideFilter = { driver: id }; }
+    if (action === 'ofClient') { tab = 'rides'; rideFilter = { client: id }; }
+    if (action === 'allRides') rideFilter = {};
+    if (action === 'cancel') { if (!confirm('Annuler cette course ?')) return; await api(`/admin/rides/${id}/cancel`, {}); }
+    if (action === 'note') { const note = prompt('Comment la réclamation a-t-elle été traitée ?'); if (!note) return; await api(`/admin/rides/${id}/note`, { note }); }
+    render();
+  } catch (err) { alert(err.message); }
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'status') { rideFilter.status = e.target.value; if (!e.target.value) delete rideFilter.status; render(); } });
+
+async function start() {
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  socket = io({ auth: { token } });
+  socket.on('ride:update', (r) => { if (['dashboard', 'rides', 'live'].includes(tab)) render(); });
+  socket.on('driver:location', (p) => {
+    const known = live.get(p.driverId);
+    if (tab !== 'live') return;
+    if (!known) return render();
+    Object.assign(known, p, { at: new Date() });
+    drawMarkers();
+    $('view').innerHTML = liveTable();
+  });
+  setInterval(() => { if (tab === 'live') render(); }, 15000);
+  render();
+  const { mapsKey } = await api('/public-config');
+  if (!mapsKey) return;
+  window.mapReady = () => { map = new google.maps.Map($('map'), { center: { lat: 34.5, lng: 9.8 }, zoom: 6 }); render(); };
+  const s = document.createElement('script');
+  s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(mapsKey)}&callback=mapReady`;
+  document.head.append(s);
+}
+if (token) start(); else $('login').classList.remove('hidden');
+</script>
+</body>
+</html>
