@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { authApi, driverApi } from '@/services/api';
+import { authApi, driverApi, type AuthResult, type AuthSession } from '@/services/api';
 import { ApiError, setAuthToken } from '@/services/http';
 import { storage } from '@/services/storage';
 import { errorMessage } from '@/utils/format';
@@ -9,7 +9,10 @@ interface AuthValue {
   session: Session | null;
   loading: boolean;
   error: string;
-  signIn: (mode: 'login' | 'register', body: Record<string, string>) => Promise<void>;
+  /** Renvoie { needsVerification, email } si l'e-mail doit être vérifié par OTP */
+  signIn: (mode: 'login' | 'register', body: Record<string, string>) => Promise<AuthResult>;
+  /** Enregistre le jeton reçu (après OTP, reset ou changement de mot de passe) et charge le profil */
+  setSession: (auth: AuthSession) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -17,7 +20,7 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSessionState] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -27,12 +30,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const token = await storage.getToken();
       setAuthToken(token);
-      setSession(token ? await authApi.me() : null);
+      setSessionState(token ? await authApi.me() : null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         await storage.clear();
         setAuthToken(null);
-        setSession(null);
+        setSessionState(null);
       } else setError(errorMessage(e));
     } finally {
       setLoading(false);
@@ -41,21 +44,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  const signIn = useCallback<AuthValue['signIn']>(async (mode, body) => {
-    const { token } = await authApi[mode](body);
+  const setSession = useCallback<AuthValue['setSession']>(async ({ token }) => {
     await storage.setToken(token);
     setAuthToken(token);
-    setSession(await authApi.me());
+    setSessionState(await authApi.me());
   }, []);
+
+  const signIn = useCallback<AuthValue['signIn']>(async (mode, body) => {
+    const res = await authApi[mode](body);
+    if (!('needsVerification' in res)) await setSession(res);
+    return res;
+  }, [setSession]);
 
   const signOut = useCallback(async () => {
     if (session?.user.role === 'driver') await driverApi.setOnline(false).catch(() => {});
     await storage.clear();
     setAuthToken(null);
-    setSession(null);
+    setSessionState(null);
   }, [session]);
 
-  const value = useMemo(() => ({ session, loading, error, signIn, signOut, refresh }), [session, loading, error, signIn, signOut, refresh]);
+  const value = useMemo(
+    () => ({ session, loading, error, signIn, setSession, signOut, refresh }),
+    [session, loading, error, signIn, setSession, signOut, refresh],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -7,6 +7,10 @@ export interface User {
   id: string;
   role: Role;
   name: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  emailVerified: boolean;
   phone: string;
   driver?: { approved: boolean; online: boolean; plate: string; motoModel: string };
 }

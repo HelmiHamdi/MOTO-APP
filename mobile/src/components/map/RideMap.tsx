@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Platform, View } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import type MapView from 'react-native-maps';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { TUNIS, TUNISIA_BOUNDS } from '@/constants/map';
 import type { Coordinate, DriverPosition, Place } from '@/types';
+import { SafeMap } from './SafeMap';
 
 // Google Maps sur Android ; sur iOS seulement dans un build avec clé
 const PROVIDER = Platform.OS === 'android' || Constants.expoConfig?.extra?.iosGoogleMaps ? PROVIDER_GOOGLE : undefined;
@@ -29,7 +31,7 @@ export function RideMap({ pickup, dropoff, path, driver, onSelect }: Props) {
   }, [pickup, dropoff, path]);
 
   return (
-    <MapView
+    <SafeMap
       ref={map}
       provider={PROVIDER}
       style={{ flex: 1 }}
@@ -51,6 +53,6 @@ export function RideMap({ pickup, dropoff, path, driver, onSelect }: Props) {
         </Marker>
       )}
       {path && <Polyline coordinates={path} strokeWidth={5} strokeColor={colors.brand} />}
-    </MapView>
+    </SafeMap>
   );
 }

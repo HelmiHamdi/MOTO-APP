@@ -14,6 +14,7 @@ export default {
     plugins: [
       'expo-router',
       'expo-secure-store',
+      'expo-web-browser',
       ['expo-location', { locationWhenInUsePermission: 'Votre position sert à trouver le chauffeur le plus proche.' }],
     ],
     extra: {

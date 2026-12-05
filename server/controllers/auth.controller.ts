@@ -6,36 +6,111 @@ import { sign } from '../utils/jwt.js';
 import { fail } from '../utils/errors.js';
 import { str, phoneOf } from '../utils/validators.js';
 import { activeFor, view } from './dispatch.service.js';
+import { verifiedEmailFromClerk } from '../utils/clerk.js';
 import type { UserDoc } from '../types/index.js';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const emailOf = (v: unknown) => {
+  const e = String(v ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(e) || e.length > 120) throw fail(400, 'Adresse e-mail invalide');
+  return e;
+};
+
+const passwordOf = (v: unknown, label = 'mot de passe') => {
+  const p = str(v, label, 72);
+  if (p.length < 6) throw fail(400, 'Mot de passe : 6 caractères minimum');
+  return p;
+};
+
 const publicUser = (u: UserDoc) => ({
-  id: u.id, role: u.role, name: u.name, phone: u.phone,
+  id: u.id, role: u.role,
+  firstName: u.firstName, lastName: u.lastName, name: u.name,
+  email: u.email, emailVerified: u.emailVerified, phone: u.phone,
   driver: u.role === 'driver' ? { approved: u.driver?.approved, online: u.driver?.online, plate: u.driver?.plate, motoModel: u.driver?.motoModel } : undefined,
 });
 
+const session = (user: UserDoc) => ({ token: sign(user.id), user: publicUser(user) });
+
+/* ---------- Inscription : le compte est créé puis un OTP est envoyé ---------- */
 export async function register(req: Request, res: Response) {
   const b = req.body ?? {};
   const role = b.role === 'driver' ? 'driver' : 'client';
-  const password = str(b.password, 'mot de passe', 72);
-  if (password.length < 6) throw fail(400, 'Mot de passe : 6 caractères minimum');
-  const name = str(b.name, 'nom'), phone = phoneOf(b.phone);
+  const password = passwordOf(b.password);
+  const firstName = str(b.firstName, 'prénom', 50);
+  const lastName = str(b.lastName, 'nom', 50);
+  const email = emailOf(b.email);
+  const phone = phoneOf(b.phone);
+
+  if (await User.exists({ email })) throw fail(409, 'Cette adresse e-mail est déjà utilisée');
+  if (await User.exists({ phone })) throw fail(409, 'Ce numéro est déjà utilisé');
+
   let driver;
   if (role === 'driver') {
     const cin = str(b.cin, 'CIN', 8);
     if (!/^\d{8}$/.test(cin)) throw fail(400, 'CIN : 8 chiffres');
     driver = { cin, license: str(b.license, 'permis'), motoModel: str(b.motoModel, 'modèle moto'), plate: str(b.plate, 'immatriculation', 30), approved: false, online: false };
   }
-  const user = await User.create({ role, name, phone, passwordHash: await bcrypt.hash(password, 10), ...(driver && { driver }) });
-  res.status(201).json({ token: sign(user.id), user: publicUser(user) });
+  await User.create({
+    role, firstName, lastName, name: `${firstName} ${lastName}`, email, emailVerified: false, phone,
+    passwordHash: await bcrypt.hash(password, 10), ...(driver && { driver }),
+  });
+  // Le code OTP est envoyé par Clerk depuis l'application
+  res.status(201).json({ needsVerification: true, email });
 }
 
+/* ---------- Connexion : e-mail OU téléphone + mot de passe ---------- */
 export async function login(req: Request, res: Response) {
-  const user = await User.findOne({ phone: phoneOf(req.body?.phone) }).select('+passwordHash');
-  if (!user || !(await bcrypt.compare(String(req.body?.password ?? ''), user.passwordHash))) throw fail(401, 'Numéro ou mot de passe incorrect');
+  const id = String(req.body?.identifier ?? req.body?.email ?? req.body?.phone ?? '').trim();
+  const query = id.includes('@') ? { email: id.toLowerCase() } : { phone: phoneOf(id) };
+  const user = await User.findOne(query).select('+passwordHash');
+  if (!user || !(await bcrypt.compare(String(req.body?.password ?? ''), user.passwordHash))) {
+    throw fail(401, 'Identifiant ou mot de passe incorrect');
+  }
   if (user.blocked) throw fail(403, 'Compte bloqué');
-  res.json({ token: sign(user.id), user: publicUser(user) });
+  if (user.email && !user.emailVerified) {
+    return res.json({ needsVerification: true, email: user.email });
+  }
+  res.json(session(user));
 }
 
+/* ---------- Vérification e-mail via Clerk (après inscription) ---------- */
+export async function verifyEmail(req: Request, res: Response) {
+  const email = await verifiedEmailFromClerk(req.body?.clerkToken);
+  const user = await User.findOneAndUpdate({ email }, { emailVerified: true }, { new: true });
+  if (!user) throw fail(404, 'Aucun compte avec cette adresse e-mail');
+  if (user.blocked) throw fail(403, 'Compte bloqué');
+  res.json(session(user));
+}
+
+/* ---------- Mot de passe oublié : code vérifié par Clerk + nouveau mot de passe ---------- */
+export async function resetPassword(req: Request, res: Response) {
+  const password = passwordOf(req.body?.password, 'nouveau mot de passe');
+  const email = await verifiedEmailFromClerk(req.body?.clerkToken);
+  const user = await User.findOneAndUpdate(
+    { email },
+    { passwordHash: await bcrypt.hash(password, 10), passwordChangedAt: new Date(), emailVerified: true },
+    { new: true },
+  );
+  if (!user) throw fail(404, 'Aucun compte avec cette adresse e-mail');
+  if (user.blocked) throw fail(403, 'Compte bloqué');
+  res.json(session(user));
+}
+
+/* ---------- Modifier le mot de passe (connecté) ---------- */
+export async function changePassword(req: Request, res: Response) {
+  const current = String(req.body?.currentPassword ?? '');
+  const next = passwordOf(req.body?.newPassword, 'nouveau mot de passe');
+  const user = await User.findById(req.user._id).select('+passwordHash');
+  if (!user || !(await bcrypt.compare(current, user.passwordHash))) throw fail(400, 'Mot de passe actuel incorrect');
+  if (await bcrypt.compare(next, user.passwordHash)) throw fail(400, "Le nouveau mot de passe doit être différent de l'ancien");
+  user.passwordHash = await bcrypt.hash(next, 10);
+  user.passwordChangedAt = new Date();
+  await user.save();
+  res.json(session(user));
+}
+
+/* ---------- Profil ---------- */
 export async function me(req: Request, res: Response) {
   const active = req.user.role === 'admin' ? null : await activeFor(req.user);
   const offer = req.user.role === 'driver' ? await Ride.findOne({ offeredTo: req.user._id, status: 'searching' }) : null;

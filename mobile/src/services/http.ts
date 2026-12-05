@@ -1,4 +1,4 @@
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:4000';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.100.12:4000';
 
 let token: string | null = null;
 export const setAuthToken = (value: string | null) => { token = value; };
