@@ -13,10 +13,11 @@ export async function searchAddress(req: Request, res: Response) {
 
 export async function createQuote(req: Request, res: Response) {
   const pickup = placeOf(req.body?.pickup), dropoff = placeOf(req.body?.dropoff);
+  const vehicleType = req.body?.vehicleType === 'car' ? 'car' : 'moto';
   const r = await route(pickup, dropoff);
   if (r.distanceKm < 0.2) throw fail(400, 'Trajet trop court');
   const distanceKm = Math.round(r.distanceKm * 1000) / 1000;
-  const quote = await Quote.create({ client: req.user._id, pickup, dropoff, distanceKm, durationMin: Math.ceil(r.durationMin), priceMillimes: fare(distanceKm), path: r.path });
+  const quote = await Quote.create({ client: req.user._id, vehicleType, pickup, dropoff, distanceKm, durationMin: Math.ceil(r.durationMin), priceMillimes: fare(distanceKm, vehicleType), path: r.path });
   res.status(201).json({ ...quote.toObject(), estimated: r.estimated });
 }
 

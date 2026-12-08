@@ -7,10 +7,22 @@ export type AuthSession = { token: string; user: User };
 export type AuthResult = AuthSession | { needsVerification: true; email: string };
 type Ok = { ok: boolean };
 
+export type Money = { millimes: number; rides: number };
+export type DriverEarnings = {
+  today: Money; week: Money; month: Money;
+  total: Money & { km: number };
+  days: (Money & { date: string })[];
+};
+export type DriverVehicle = {
+  vehicleType: 'moto' | 'car'; model?: string; plate?: string; color?: string; year?: number;
+  docs: Record<'cin' | 'license' | 'registration' | 'insurance', boolean>;
+  docsComplete: boolean; approved: boolean;
+};
+
 export const authApi = {
   // body login : { identifier, password }  (identifier = e-mail ou téléphone)
   login: (body: Record<string, string>) => request<AuthResult>('/auth/login', body),
-  // body register : { firstName, lastName, email, phone, password, role, ...infos chauffeur }
+  // body register : { firstName, lastName, email, phone, password, role, vehicleType, ...infos chauffeur }
   register: (body: Record<string, string>) => request<AuthResult>('/auth/register', body),
   me: () => request<Session>('/me'),
 
@@ -22,11 +34,15 @@ export const authApi = {
   // Modifier le mot de passe (connecté : le token est ajouté par request)
   changePassword: (currentPassword: string, newPassword: string) =>
     request<AuthSession>('/me/password', { currentPassword, newPassword }),
+
+  // Notifications push
+  savePushToken: (token: string) => request<Ok>('/me/push-token', { token }),
 };
 
 export const rideApi = {
   search: (q: string) => request<Place[]>(`/geocode?q=${encodeURIComponent(q)}`),
-  quote: (pickup: Place, dropoff: Place) => request<Quote>('/quotes', { pickup, dropoff }),
+  quote: (pickup: Place, dropoff: Place, vehicleType: 'moto' | 'car' = 'moto') =>
+    request<Quote>('/quotes', { pickup, dropoff, vehicleType }),
   create: (quoteId: string) => request<Ride>('/rides', { quoteId }),
   cancel: (id: string) => request<Ride>(`/rides/${id}/cancel`, {}),
   feedback: (id: string, ok: boolean, rating: number, comment: string) =>
@@ -40,6 +56,8 @@ export const driverApi = {
   refuse: (id: string) => request<Ok>(`/driver/rides/${id}/refuse`, {}),
   setStatus: (id: string, status: string) => request<Ride>(`/driver/rides/${id}/status`, { status }),
   stats: () => request<DriverStats>('/driver/stats'),
+  earnings: () => request<DriverEarnings>('/driver/earnings'),
+  vehicle: () => request<DriverVehicle>('/driver/vehicle'),
 };
 
 export type AdminStats = {
@@ -48,7 +66,7 @@ export type AdminStats = {
 };
 export type AdminUser = {
   _id: string; name: string; email?: string; phone: string; blocked?: boolean;
-  driver?: { approved?: boolean; online?: boolean; plate?: string; motoModel?: string; cin?: string; license?: string };
+  driver?: { approved?: boolean; online?: boolean; plate?: string; motoModel?: string; cin?: string; license?: string; vehicleType?: 'moto' | 'car' };
   stats?: { total: number; completed: number; disputed: number; totalMillimes: number; rating?: number | null };
 };
 export type AdminRide = {

@@ -1,17 +1,21 @@
-// Logique des courses : chauffeur le plus proche et changements d'état
+// Logique des courses : chauffeur le plus proche (du bon type de véhicule) et changements d'état
 import { Ride, ACTIVE } from '../models/Ride.js';
 import { User, type IUser } from '../models/User.js';
 import { env } from '../config/env.js';
 import { fail } from '../utils/errors.js';
 import { emitTo, emitAdmins } from '../utils/emit.js';
+import { pushTo } from '../utils/push.js';
 import type { RideStatus, UserDoc } from '../types/index.js';
 
 type Id = unknown;
 
+const LABEL = { moto: 'Moto', car: 'Voiture' } as const;
+const dt = (m?: number | null) => `${((m ?? 0) / 1000).toFixed(3)} DT`;
+
 export async function view(rideId: Id) {
   return Ride.findById(rideId)
     .populate('client', 'name phone')
-    .populate('driver', 'name phone driver.motoModel driver.plate driver.location')
+    .populate('driver', 'name phone driver.motoModel driver.plate driver.vehicleType driver.color driver.location')
     .lean<any>();
 }
 
@@ -24,12 +28,25 @@ export async function broadcast(rideId: Id) {
   return ride;
 }
 
+// Notification push au client selon l'état de la course (en plus du socket)
+const CLIENT_PUSH: Partial<Record<RideStatus, [string, string]>> = {
+  accepted: ['Chauffeur trouvé 🎉', 'Votre chauffeur est en route.'],
+  arrived: ['Votre chauffeur est arrivé', 'Il vous attend au point de départ.'],
+  completed: ['Course terminée', 'Merci ! Confirmez votre arrivée dans l’application.'],
+  no_driver: ['Aucun chauffeur disponible', 'Réessayez dans quelques minutes.'],
+};
+async function notifyClient(ride: any) {
+  const msg = ride && CLIENT_PUSH[ride.status as RideStatus];
+  if (msg) await pushTo(ride.client._id, msg[0], msg[1], { rideId: String(ride._id), status: ride.status });
+}
+
 const freeDriver = (id: Id, rideId: Id) =>
   User.updateOne({ _id: id as string, 'driver.currentRide': rideId as string }, { $unset: { 'driver.currentRide': 1 } });
 
 export async function dispatch(rideId: Id) {
   const ride = await Ride.findOne({ _id: rideId as string, status: 'searching', offeredTo: null });
   if (!ride?.pickup) return;
+  const vehicleType = (ride as any).vehicleType === 'car' ? 'car' : 'moto';
   const candidates = await User.aggregate<IUser & { _id: string; meters: number }>([
     {
       $geoNear: {
@@ -42,6 +59,8 @@ export async function dispatch(rideId: Id) {
           _id: { $nin: ride.refusedBy },
           role: 'driver', blocked: false,
           'driver.approved': true, 'driver.online': true, 'driver.currentRide': null,
+          // anciens chauffeurs sans type = moto
+          'driver.vehicleType': vehicleType === 'moto' ? { $in: ['moto', null] } : 'car',
           'driver.locationAt': { $gte: new Date(Date.now() - env.locationFreshSec * 1000) },
         },
       },
@@ -58,7 +77,10 @@ export async function dispatch(rideId: Id) {
       { returnDocument: 'after' },
     );
     if (!offered) return void (await freeDriver(c._id, ride._id));
-    emitTo(c._id, 'ride:offer', { ...(await view(ride._id)), pickupDistanceKm: c.meters / 1000 });
+    const km = c.meters / 1000;
+    emitTo(c._id, 'ride:offer', { ...(await view(ride._id)), pickupDistanceKm: km });
+    await pushTo(c._id, `Nouvelle course ${LABEL[vehicleType]} · ${dt(ride.priceMillimes)}`,
+      `Client à ${km.toFixed(1)} km. Ouvrez l’application pour accepter.`, { rideId: String(ride._id), type: 'offer' });
     return;
   }
 }
@@ -81,7 +103,9 @@ export async function accept(rideId: Id, driverId: Id) {
     { status: 'accepted', driver: driverId as string, $unset: { offeredTo: 1, offerExpiresAt: 1 }, $push: { events: { status: 'accepted' } } },
   );
   if (!r) throw fail(409, "Cette demande n'est plus disponible");
-  return broadcast(rideId);
+  const ride = await broadcast(rideId);
+  await notifyClient(ride);
+  return ride;
 }
 
 const PREVIOUS: Partial<Record<RideStatus, RideStatus>> = { arrived: 'accepted', started: 'arrived', completed: 'started' };
@@ -95,7 +119,9 @@ export async function advance(rideId: Id, driverId: Id, status: RideStatus) {
   );
   if (!r) throw fail(409, 'Action impossible dans cet état');
   if (status === 'completed') await freeDriver(driverId, rideId);
-  return broadcast(rideId);
+  const ride = await broadcast(rideId);
+  await notifyClient(ride);
+  return ride;
 }
 
 export async function close(rideId: Id, filter: Record<string, unknown>, status: RideStatus, extra: Record<string, unknown> = {}) {
@@ -106,7 +132,11 @@ export async function close(rideId: Id, filter: Record<string, unknown>, status:
   if (!before) throw fail(409, 'Action impossible dans cet état');
   for (const id of [before.driver, before.offeredTo].filter(Boolean)) await freeDriver(id, rideId);
   if (before.offeredTo) emitTo(before.offeredTo, 'ride:offer-closed', { rideId: String(rideId) });
-  return broadcast(rideId);
+  const ride = await broadcast(rideId);
+  await notifyClient(ride);
+  // Course annulée alors qu'un chauffeur l'avait acceptée : on le prévient
+  if (status === 'cancelled' && before.driver) await pushTo(before.driver, 'Course annulée', 'Le client a annulé la course.', { rideId: String(rideId) });
+  return ride;
 }
 
 export async function tick() {

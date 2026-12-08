@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { AuthScreen, ErrorBox } from '@/components/auth/AuthScreen';
+import { VehicleTypePicker, type VehicleType } from '@/components/auth/VehicleTypePicker';
 import { useAuth } from '@/context/AuthContext';
 import { authApi } from '@/services/api';
 import { errorMessage } from '@/utils/format';
@@ -22,7 +23,7 @@ const IDENTIFIER: FieldDef = { key: 'identifier', label: 'E-mail ou téléphone'
 const DRIVER: FieldDef[] = [
   { key: 'cin', label: 'CIN (8 chiffres)', icon: 'card-outline', keyboard: 'number-pad' },
   { key: 'license', label: 'Numéro de permis', icon: 'document-text-outline' },
-  { key: 'motoModel', label: 'Modèle de la moto', icon: 'bicycle-outline' },
+  { key: 'motoModel', label: 'Modèle du véhicule', icon: 'car-sport-outline' },
   { key: 'plate', label: 'Immatriculation', icon: 'pricetag-outline' },
 ];
 
@@ -31,6 +32,7 @@ export function AuthForm({ mode, role = 'client' }: { mode: 'login' | 'register'
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [vehicleType, setVehicleType] = useState<VehicleType>('moto');
   const register = mode === 'register';
 
   const set = (k: string) => (v: string) => setValues((s) => ({ ...s, [k]: v }));
@@ -46,7 +48,7 @@ export function AuthForm({ mode, role = 'client' }: { mode: 'login' | 'register'
     try {
       const { confirm, ...body } = values;
       const res = register
-        ? await authApi.register({ ...body, role })
+        ? await authApi.register({ ...body, role, ...(role === 'driver' && { vehicleType }) })
         : await authApi.login({ identifier: values.identifier ?? '', password: values.password ?? '' });
       if ('needsVerification' in res) {
         router.push({ pathname: '/verify-otp', params: { email: res.email } });
@@ -60,7 +62,7 @@ export function AuthForm({ mode, role = 'client' }: { mode: 'login' | 'register'
   return (
     <AuthScreen
       title={register ? 'Créer un compte' : 'Bon retour !'}
-      subtitle={register ? (role === 'driver' ? 'Inscription chauffeur moto' : 'Inscription client') : 'Connectez-vous avec votre e-mail ou votre numéro'}
+      subtitle={register ? (role === 'driver' ? 'Inscription chauffeur' : 'Inscription client') : 'Connectez-vous avec votre e-mail ou votre numéro'}
     >
       {register ? (
         <>
@@ -79,6 +81,7 @@ export function AuthForm({ mode, role = 'client' }: { mode: 'login' | 'register'
                 <Text className="text-xs font-semibold uppercase tracking-wider text-muted">Infos chauffeur</Text>
                 <View className="h-px flex-1 bg-line" />
               </View>
+              <VehicleTypePicker label="Type de véhicule" value={vehicleType} onChange={setVehicleType} />
               {DRIVER.map(field)}
             </>
           )}

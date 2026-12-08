@@ -39,6 +39,8 @@ const STATUS: Record<string, { label: string; box: string; text: string }> = {
   cancelled: { label: 'Annulée', box: 'bg-slate-100', text: 'text-slate-600' },
 };
 
+const PAGE_SIZE = 10;
+
 const money = (m: number) => `${(m / 1000).toFixed(3)} DT`;
 const initials = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 const shadow = { elevation: 2, shadowColor: '#0f172a', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } };
@@ -61,6 +63,11 @@ export default function Admin() {
   const [acting, setActing] = useState(false);
   const pending = useRef(false); // évite un double appui
   const rideFilter = tab === 'rides' ? filter : '';
+  const [page, setPage] = useState(0);
+  const list = useRef<ScrollView>(null);
+
+  // Retour à la première page quand l'onglet, le filtre ou la recherche change
+  useEffect(() => { setPage(0); }, [tab, filter, query]);
 
   const load = useCallback(async () => {
     const id = ++latest.current; // ignore les réponses d'un ancien onglet
@@ -100,11 +107,19 @@ export default function Admin() {
     (filter === 'online' ? u.driver?.online : filter === 'pending' ? !u.driver?.approved : filter === 'blocked' ? u.blocked : true));
   const count = tab === 'rides' ? rides.length : shownUsers.length;
   const isList = tab !== 'home';
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const start = current * PAGE_SIZE;
+
+  const goTo = (p: number) => {
+    setPage(p);
+    list.current?.scrollTo({ y: 0, animated: false });
+  };
 
   return (
     <View className="flex-1 bg-slate-50">
       <StatusBar style="dark" />
-      {/* Zone de la barre d’état : blanche, le rouge commence en dessous */}
+      {/* Zone de la barre d’état : blanche, le bleu commence en dessous */}
       <View style={{ height: topSpace, backgroundColor: '#fff' }} />
       <View style={{ backgroundColor: colors.brand, marginHorizontal: 12, marginTop: 8, borderRadius: 28 }}>
         <View className="gap-4 px-5 py-5">
@@ -143,13 +158,14 @@ export default function Admin() {
       )}
 
       <ScrollView
+        ref={list}
         className="flex-1"
         contentContainerStyle={{ padding: 20, gap: 14 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} colors={[colors.brand]} tintColor={colors.brand} />}
       >
         {!!error && (
-          <View className="flex-row items-center gap-2 rounded-2xl bg-red-50 p-4">
+          <View className="flex-row items-center gap-2 rounded-2xl bg-brand-soft p-4">
             <Ionicons name="alert-circle" size={20} color={colors.brand} />
             <Text className="flex-1 text-brand">{error}</Text>
           </View>
@@ -183,7 +199,7 @@ export default function Admin() {
           <Text className="text-sm text-muted">{count} résultat{count > 1 ? 's' : ''}</Text>
         )}
 
-        {(tab === 'drivers' || tab === 'clients') && shownUsers.map((u) => (
+        {(tab === 'drivers' || tab === 'clients') && shownUsers.slice(start, start + PAGE_SIZE).map((u) => (
           <UserCard key={u._id} user={u} isDriver={tab === 'drivers'}
             onApprove={() => setDialog({
               title: u.name,
@@ -201,7 +217,7 @@ export default function Admin() {
             })} />
         ))}
 
-        {tab === 'rides' && rides.map((r) => (
+        {tab === 'rides' && rides.slice(start, start + PAGE_SIZE).map((r) => (
           <RideCard key={r._id} ride={r}
             onCancel={() => setDialog({
               title: 'Annuler la course', message: 'Confirmer l’annulation de cette course ?', icon: 'close-circle',
@@ -209,6 +225,14 @@ export default function Admin() {
             })}
             onNote={(note) => run(() => adminApi.addNote(r._id, note))} />
         ))}
+
+        {isList && count > PAGE_SIZE && (
+          <View className="flex-row items-center gap-3">
+            <PageButton icon="chevron-back" label="Précédent" disabled={current === 0} onPress={() => goTo(current - 1)} />
+            <Text className="font-semibold text-ink">{current + 1} / {pages}</Text>
+            <PageButton icon="chevron-forward" label="Suivant" disabled={current === pages - 1} onPress={() => goTo(current + 1)} />
+          </View>
+        )}
 
         {isList && !loading && !error && count === 0 && (
           <View className="items-center gap-3 py-12">
@@ -224,7 +248,7 @@ export default function Admin() {
             const on = t.key === tab;
             return (
               <Pressable key={t.key} onPress={() => open(t.key)} className="flex-1 items-center gap-1">
-                <View className={`rounded-full px-5 py-1 ${on ? 'bg-red-50' : ''}`}>
+                <View className={`rounded-full px-5 py-1 ${on ? 'bg-brand-soft' : ''}`}>
                   <Ionicons name={on ? t.active : t.icon} size={22} color={on ? colors.brand : '#94a3b8'} />
                 </View>
                 <Text className={`text-xs font-semibold ${on ? 'text-brand' : 'text-muted'}`}>{t.label}</Text>
@@ -239,9 +263,19 @@ export default function Admin() {
   );
 }
 
+function PageButton({ icon, label, disabled, onPress }: { icon: Icon; label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
+      className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-brand py-3" style={{ opacity: disabled ? 0.4 : 1 }}>
+      <Ionicons name={icon} size={18} color="#fff" />
+      <Text className="font-semibold text-white">{label}</Text>
+    </Pressable>
+  );
+}
+
 function IconCircle({ icon }: { icon: Icon }) {
   return (
-    <View className="h-12 w-12 items-center justify-center rounded-2xl bg-red-50">
+    <View className="h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft">
       <Ionicons name={icon} size={24} color={colors.brand} />
     </View>
   );
@@ -288,7 +322,7 @@ function UserCard({ user: u, isDriver, onApprove, onBlock }: { user: AdminUser; 
   return (
     <Card>
       <View className="flex-row items-center gap-3">
-        <View className="h-12 w-12 items-center justify-center rounded-full bg-red-50">
+        <View className="h-12 w-12 items-center justify-center rounded-full bg-brand-soft">
           <Text className="text-base font-bold text-brand">{initials(u.name)}</Text>
           {isDriver && u.driver?.online && <View className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500" />}
         </View>

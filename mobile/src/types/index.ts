@@ -12,7 +12,14 @@ export interface User {
   email?: string;
   emailVerified: boolean;
   phone: string;
-  driver?: { approved: boolean; online: boolean; plate: string; motoModel: string };
+  driver?: {
+    approved: boolean;
+    online: boolean;
+    plate: string;
+    motoModel: string;
+    vehicleType?: 'moto' | 'car';   // nouveau
+    docsComplete?: boolean;         // nouveau
+  };
 }
 export interface Place { lat: number; lng: number; address: string }
 export interface Coordinate { latitude: number; longitude: number }

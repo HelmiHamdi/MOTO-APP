@@ -12,12 +12,22 @@ export interface IUser {
   phone: string;
   passwordHash: string;
   passwordChangedAt?: Date;
+  /** Jeton Expo pour les notifications push (client et chauffeur) */
+  pushToken?: string;
   blocked: boolean;
   driver?: {
     cin: string;
     license: string;
+    /** 'moto' ou 'car' (absent = ancien chauffeur moto) */
+    vehicleType?: 'moto' | 'car';
+    /** Modèle du véhicule (moto ou voiture) */
     motoModel: string;
     plate: string;
+    color?: string;
+    year?: number;
+    /** Noms des fichiers des documents (privés, visibles par l'admin uniquement) */
+    docs?: { cin?: string; license?: string; registration?: string; insurance?: string };
+    docsAt?: Date;
     approved: boolean;
     online: boolean;
     location?: { type: 'Point'; coordinates: number[] };
@@ -38,12 +48,18 @@ const userSchema = new Schema<IUser>({
   phone: { type: String, required: true, unique: true },
   passwordHash: { type: String, required: true, select: false },
   passwordChangedAt: Date,
+  pushToken: String,
   blocked: { type: Boolean, default: false },
   driver: {
     cin: String,
     license: String,
+    vehicleType: { type: String, enum: ['moto', 'car'] },
     motoModel: String,
     plate: String,
+    color: String,
+    year: Number,
+    docs: { cin: String, license: String, registration: String, insurance: String },
+    docsAt: Date,
     approved: Boolean,
     online: Boolean,
     location: { type: { type: String, enum: ['Point'] }, coordinates: { type: [Number], default: undefined } },

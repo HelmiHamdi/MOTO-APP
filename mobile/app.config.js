@@ -3,7 +3,8 @@ const iosKey = process.env.GOOGLE_MAPS_IOS_KEY || '';
 
 export default {
   expo: {
-    name: 'Moto TN',
+    name: 'Ridengo',
+    // slug, scheme et identifiants de package gardés : les changer casserait le lien EAS et le publish sur les stores
     slug: 'moto-tn',
     scheme: 'mototn',
     version: '1.0.0',
@@ -15,6 +16,8 @@ export default {
       'expo-router',
       'expo-secure-store',
       'expo-web-browser',
+      'expo-notifications',
+      ['expo-image-picker', { photosPermission: 'Pour envoyer vos documents de chauffeur.' }],
       ['expo-location', { locationWhenInUsePermission: 'Votre position sert à trouver le chauffeur le plus proche.' }],
     ],
     extra: {

@@ -27,7 +27,11 @@ const publicUser = (u: UserDoc) => ({
   id: u.id, role: u.role,
   firstName: u.firstName, lastName: u.lastName, name: u.name,
   email: u.email, emailVerified: u.emailVerified, phone: u.phone,
-  driver: u.role === 'driver' ? { approved: u.driver?.approved, online: u.driver?.online, plate: u.driver?.plate, motoModel: u.driver?.motoModel } : undefined,
+  driver: u.role === 'driver' ? {
+    approved: u.driver?.approved, online: u.driver?.online, plate: u.driver?.plate, motoModel: u.driver?.motoModel,
+    vehicleType: u.driver?.vehicleType ?? 'moto',
+    docsComplete: !!(u.driver?.docs?.cin && u.driver?.docs?.license && u.driver?.docs?.registration),
+  } : undefined,
 });
 
 const session = (user: UserDoc) => ({ token: sign(user.id), user: publicUser(user) });
@@ -49,7 +53,12 @@ export async function register(req: Request, res: Response) {
   if (role === 'driver') {
     const cin = str(b.cin, 'CIN', 8);
     if (!/^\d{8}$/.test(cin)) throw fail(400, 'CIN : 8 chiffres');
-    driver = { cin, license: str(b.license, 'permis'), motoModel: str(b.motoModel, 'modèle moto'), plate: str(b.plate, 'immatriculation', 30), approved: false, online: false };
+    if (b.vehicleType !== 'moto' && b.vehicleType !== 'car') throw fail(400, 'Choisissez moto ou voiture');
+    driver = {
+      cin, license: str(b.license, 'permis'), vehicleType: b.vehicleType as 'moto' | 'car',
+      motoModel: str(b.motoModel, 'modèle du véhicule', 60), plate: str(b.plate, 'immatriculation', 30),
+      approved: false, online: false,
+    };
   }
   await User.create({
     role, firstName, lastName, name: `${firstName} ${lastName}`, email, emailVerified: false, phone,
@@ -115,4 +124,14 @@ export async function me(req: Request, res: Response) {
   const active = req.user.role === 'admin' ? null : await activeFor(req.user);
   const offer = req.user.role === 'driver' ? await Ride.findOne({ offeredTo: req.user._id, status: 'searching' }) : null;
   res.json({ user: publicUser(req.user), activeRide: active && (await view(active._id)), offer: offer && (await view(offer._id)) });
+}
+
+/* ---------- Notifications push : enregistre le jeton Expo de l'appareil ---------- */
+export async function savePushToken(req: Request, res: Response) {
+  const token = String(req.body?.token ?? '');
+  if (token && !/^Expo(nent)?PushToken\[.+\]$/.test(token)) throw fail(400, 'Jeton invalide');
+  // un appareil = un seul compte (évite de notifier l'ancien utilisateur après déconnexion)
+  if (token) await User.updateMany({ pushToken: token, _id: { $ne: req.user._id } }, { $unset: { pushToken: 1 } });
+  await User.updateOne({ _id: req.user._id }, token ? { pushToken: token } : { $unset: { pushToken: 1 } });
+  res.json({ ok: true });
 }

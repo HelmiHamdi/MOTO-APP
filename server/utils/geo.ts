@@ -122,14 +122,20 @@ export function haversineKm(a: LatLng, b: LatLng) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-export const fare = (km: number) => Math.max(env.minFare, Math.round(km * env.pricePerKm));
+export type VehicleType = 'moto' | 'car';
+// Prix voiture = prix moto x CAR_FACTOR (1,8 par défaut, réglable dans .env)
+const CAR_FACTOR = Number(process.env.CAR_FACTOR) || 1.8;
+export const fare = (km: number, vehicleType: VehicleType = 'moto') => {
+  const k = vehicleType === 'car' ? CAR_FACTOR : 1;
+  return Math.max(Math.round(env.minFare * k), Math.round(km * env.pricePerKm * k));
+};
 
 // Serveurs publics OpenStreetMap : tests et faible trafic seulement.
 // Nominatim : https://operations.osmfoundation.org/policies/nominatim/
 const NOMINATIM_URL = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 const OSRM_URL = process.env.OSRM_URL || 'https://router.project-osrm.org';
-// À remplacer par votre contact réel (obligatoire)
-const USER_AGENT = process.env.OSM_USER_AGENT || 'MotoTN/1.0 (contact: helmihamdi97@gmail.com)';
+// Contact exigé par OpenStreetMap
+const USER_AGENT = process.env.OSM_USER_AGENT || 'Ridengo/1.0 (contact: helmihamdi977@gmail.com)';
 
 // File d'attente : au maximum 1 requête par seconde et par service
 function limiter(delayMs = 1100) {
@@ -199,4 +205,28 @@ export async function geocode(text: string): Promise<Found[]> {
   if (cache.size >= 500) cache.clear();
   cache.set(key, results);
   return results;
+}
+
+const reverseCache = new Map<string, string>();
+
+export async function reverseGeocode({ lat, lng }: LatLng): Promise<string> {
+  const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const known = reverseCache.get(key);
+  if (known) return known;
+
+  const url = new URL(`${NOMINATIM_URL}/reverse`);
+  Object.entries({ lat: String(lat), lon: String(lng), format: 'jsonv2', zoom: '18', 'accept-language': 'fr' })
+    .forEach(([k, v]) => url.searchParams.set(k, v));
+
+  let data: any;
+  try {
+    data = await nominatimQueue(() => getJson(url));
+  } catch (e) {
+    console.error('Nominatim:', e);
+    throw fail(502, 'Service de recherche indisponible');
+  }
+  const address = String(data.display_name || '');
+  if (reverseCache.size >= 500) reverseCache.clear();
+  if (address) reverseCache.set(key, address);
+  return address;
 }

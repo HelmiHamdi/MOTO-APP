@@ -64,7 +64,7 @@ import { colors } from '@/constants/colors';
 import { TUNIS, TUNISIA_BOUNDS } from '@/constants/map';
 import type { Coordinate, DriverPosition, Place } from '@/types';
 
-// À remplacer par VOTRE nom d'application, site et contact (exigé par OpenStreetMap)
+// Identification exigée par OpenStreetMap
 const APP_ID = 'MotoTN/1.0 (contact: helmihamdi97@gmail.com)';
 const APP_URL = 'https://github.com/HelmiHamdi/MOTO-APP';
 
@@ -102,8 +102,10 @@ const HTML = `<!doctype html>
   var driverMarker = null;
   var point = function (p) { return [p.latitude, p.longitude]; };
   var dot = function (p, color, title) {
+    var label = document.createElement('div');
+    label.textContent = title + (p.name ? ' : ' + p.name.split(',').slice(0, 2).join(',') : '');
     L.circleMarker(point(p), { radius: 10, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1 })
-      .bindPopup(title).addTo(trip);
+      .bindTooltip(label, { permanent: true, direction: 'top', offset: [0, -10] }).addTo(trip);
   };
 
   window.setTrip = function (d) {
@@ -154,6 +156,20 @@ interface Props {
 export function RideMap({ pickup, dropoff, path, driver, onSelect }: Props) {
   const web = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
+  const lastPress = useRef(0);
+
+  // Demande au serveur le nom du lieu touché ; seul le dernier appui compte
+  const selectPoint = async (lat: number, lng: number) => {
+    const id = ++lastPress.current;
+    let address = `Point ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    try {
+      const res = await fetch(`${process.env.EXPO_PUBLIC_API_URL}/geo/reverse?lat=${lat}&lng=${lng}`);
+      if (res.ok) address = (await res.json()).address || address;
+    } catch {
+      // Serveur injoignable : on garde les coordonnées
+    }
+    if (id === lastPress.current) onSelect?.({ lat, lng, address });
+  };
 
   const call = (fn: 'setTrip' | 'setDriver', data: unknown) =>
     web.current?.injectJavaScript(`window.${fn}(${JSON.stringify(data)}); true;`);
@@ -161,8 +177,8 @@ export function RideMap({ pickup, dropoff, path, driver, onSelect }: Props) {
   useEffect(() => {
     if (!ready) return;
     call('setTrip', {
-      pickup: pickup ? toCoordinate(pickup) : null,
-      dropoff: dropoff ? toCoordinate(dropoff) : null,
+      pickup: pickup ? { ...toCoordinate(pickup), name: pickup.address } : null,
+      dropoff: dropoff ? { ...toCoordinate(dropoff), name: dropoff.address } : null,
       path: path ?? [],
       color: colors.brand,
     });
@@ -194,7 +210,7 @@ export function RideMap({ pickup, dropoff, path, driver, onSelect }: Props) {
           const data = JSON.parse(event.nativeEvent.data);
           if (data.type === 'ready') setReady(true);
           if (data.type === 'press') {
-            onSelect?.({ lat: data.lat, lng: data.lng, address: `Point ${data.lat.toFixed(5)}, ${data.lng.toFixed(5)}` });
+            if (onSelect) selectPoint(data.lat, data.lng);
           }
         }}
       />
