@@ -1,16 +1,31 @@
 // Chauffeurs FICTIFS pour les tests uniquement.
-// Créer  : npx tsx --env-file=.env src/seed-drivers.ts
-// Effacer: npx tsx --env-file=.env src/seed-drivers.ts --clean
+//
+// Tous les chauffeurs de test, gardés actifs :
+//   npx tsx --env-file=.env scripts/seed-drivers.ts --keepalive
+// Ajouter 40 chauffeurs autour de votre position :
+//   npx tsx --env-file=.env scripts/seed-drivers.ts --at=35.800,10.590 --keepalive
+// UN SEUL chauffeur (chauffeur0001), pour tester avec simulate-driver.ts :
+//   npx tsx --env-file=.env scripts/seed-drivers.ts --solo            (moto)
+//   npx tsx --env-file=.env scripts/seed-drivers.ts --solo --car      (voiture)
+// Effacer tous les chauffeurs de test :
+//   npx tsx --env-file=.env scripts/seed-drivers.ts --clean
+//
+// --keepalive garde les positions "fraîches" toutes les 10 s (sinon le dispatch
+// ignore les chauffeurs). Laissez le script tourner, Ctrl+C pour arrêter.
+// Avec --solo, le simulateur envoie lui-même sa position : pas besoin de --keepalive.
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
 
 const DOMAIN = '@seed.mototn.test';
 const PASSWORD = 'Test1234!';
+const SEED_EMAIL = { $regex: '@seed\\.mototn\\.test$' };
+const has = (flag: string) => process.argv.includes(flag);
 
 // [ville, latitude, longitude, nombre, rayon en km] — centres placés vers l'intérieur des terres
 const CITIES: [string, number, number, number, number][] = [
   ['Sousse', 35.825, 10.615, 740, 3],
+  ['Cité Riadh', 35.800, 10.590, 60, 1.5], // coordonnées approximatives : à ajuster avec Google Maps
   ['Hammam Sousse', 35.858, 10.580, 181, 1.5],
   ['Akouda', 35.871, 10.565, 96, 1],
   ['Kalaa Kebira', 35.870, 10.535, 96, 1.5],
@@ -40,9 +55,19 @@ const CITIES: [string, number, number, number, number][] = [
   ['Tataouine', 32.930, 10.451, 36, 2],
 ];
 
+// Position exacte de test : --at=latitude,longitude
+const at = process.argv.find((a) => a.startsWith('--at='))?.slice(5).split(',').map(Number);
+const hasAt = at?.length === 2 && at.every(Number.isFinite);
+if (hasAt) CITIES.push(['Position test', at![0], at![1], 40, 1.5]);
+
+// --solo : un seul chauffeur (chauffeur0001), placé sur --at (ou Cité Riadh par défaut)
+const solo = has('--solo');
+if (solo) CITIES.splice(0, CITIES.length, ['Solo', hasAt ? at![0] : 35.800, hasAt ? at![1] : 10.590, 1, 0]);
+
 const FIRST = ['Ahmed', 'Mohamed', 'Youssef', 'Ali', 'Sami', 'Karim', 'Walid', 'Nizar', 'Hatem', 'Aymen', 'Bilel', 'Seif'];
 const LAST = ['Ben Ali', 'Trabelsi', 'Jlassi', 'Gharbi', 'Mejri', 'Ayari', 'Hammami', 'Sassi', 'Dridi', 'Chebbi'];
 const MOTOS = ['Forza Cub 110', 'Yamaha Crypton', 'Peugeot 103', 'Sym Symphony', 'Honda Wave'];
+const CARS = ['Kia Picanto', 'Renault Symbol', 'Peugeot 208', 'Hyundai Accent'];
 
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
@@ -59,9 +84,9 @@ async function main() {
   await mongoose.connect(uri);
 
   // Ne supprime que les comptes créés par ce script
-  const removed = await User.deleteMany({ role: 'driver', email: { $regex: '@seed\\.mototn\\.test$' } });
+  const removed = await User.deleteMany({ role: 'driver', email: SEED_EMAIL });
   console.log(`${removed.deletedCount} anciens chauffeurs de test supprimés`);
-  if (process.argv.includes('--clean')) return;
+  if (has('--clean')) return;
 
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
   const drivers = [];
@@ -72,6 +97,8 @@ async function main() {
       const id = String(n).padStart(4, '0');
       const firstName = pick(FIRST);
       const lastName = pick(LAST);
+      // En mode solo le type est fixe (sinon la course pourrait ne jamais correspondre)
+      const vehicleType = solo ? (has('--car') ? 'car' : 'moto') : Math.random() < 0.5 ? 'car' : 'moto';
       drivers.push({
         role: 'driver' as const,
         firstName,
@@ -84,8 +111,10 @@ async function main() {
         driver: {
           cin: `0000${id}`,
           license: `TEST-${id}`,
-          motoModel: pick(MOTOS),
+          vehicleType,
+          motoModel: pick(vehicleType === 'car' ? CARS : MOTOS), // sert aussi pour le modèle de voiture
           plate: `TEST ${id}`,
+          documents: ['cin', 'license', 'registration', 'insurance'],
           approved: true,
           online: true,
           location: { type: 'Point' as const, coordinates: around(lat, lng, km) },
@@ -97,7 +126,15 @@ async function main() {
   }
   await User.insertMany(drivers);
   await User.createIndexes();
-  console.log(`${drivers.length} chauffeurs de test créés`);
+  console.log(`${drivers.length} chauffeur(s) de test créé(s)`);
+
+  if (has('--keepalive')) {
+    console.log('Chauffeurs actifs, Ctrl+C pour arrêter');
+    setInterval(() => {
+      User.updateMany({ role: 'driver', email: SEED_EMAIL }, { 'driver.locationAt': new Date() }).catch(console.error);
+    }, 10_000);
+    await new Promise(() => {}); // ne se termine jamais
+  }
 }
 
 main()

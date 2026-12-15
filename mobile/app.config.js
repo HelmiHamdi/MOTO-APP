@@ -10,7 +10,20 @@ export default {
     version: '1.0.0',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
-    android: { package: 'tn.moto.app', config: { googleMaps: { apiKey: mapsKey } } },
+    icon: './assets/images/icon.png',
+    splash: {
+      image: './assets/images/logo.png',
+      resizeMode: 'contain',
+      backgroundColor: '#0B5ED7',
+    },
+    android: {
+      package: 'tn.moto.app',
+      adaptiveIcon: {
+        foregroundImage: './assets/images/adaptive-icon.png',
+        backgroundColor: '#0B5ED7',
+      },
+      config: { googleMaps: { apiKey: mapsKey } },
+    },
     ios: { bundleIdentifier: 'tn.moto.app', config: { googleMapsApiKey: iosKey } },
     plugins: [
       'expo-router',
