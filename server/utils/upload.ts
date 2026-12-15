@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 
 // Dossier PRIVÉ : ne jamais l'exposer avec express.static (documents d'identité)
-export const DOCS_DIR = path.resolve('uploads/drivers');
+// Sur Vercel le disque est en lecture seule : seul /tmp est inscriptible (et il est éphémère)
+export const DOCS_DIR = process.env.VERCEL ? '/tmp/uploads/drivers' : path.resolve('uploads/drivers');
 fs.mkdirSync(DOCS_DIR, { recursive: true });
 
 export const upload = multer({
