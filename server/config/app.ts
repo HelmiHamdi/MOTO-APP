@@ -7,13 +7,20 @@ import { errorHandler } from '../middleware/errorHandler.js';
 import { tick } from '../controllers/dispatch.service.js';
 import { initSocket } from './socket.js';
 
-export function createServer() {
+// App Express seule (sans socket ni timer) : utilisée par Vercel (api/index.ts)
+export function createApp() {
   const app = express();
   app.use(cors());
   app.use(express.json({ limit: '20kb' }));
+  app.get('/', (_req, res) => void res.json({ ok: true, name: 'moto-tn-server' }));
   app.use('/api', api);
   app.use('/admin', express.static(fileURLToPath(new URL('../public/admin', import.meta.url))));
   app.use(errorHandler);
+  return app;
+}
+
+export function createServer() {
+  const app = createApp();
   const server = http.createServer(app);
   const io = initSocket(server);
   let busy = false;
