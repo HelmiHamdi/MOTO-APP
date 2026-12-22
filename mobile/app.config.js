@@ -18,6 +18,8 @@ export default {
     },
     android: {
       package: 'tn.moto.app',
+      // Firebase (notifications push Android)
+      googleServicesFile: './google-services.json',
       adaptiveIcon: {
         foregroundImage: './assets/images/adaptive-icon.png',
         backgroundColor: '#0B5ED7',
@@ -31,7 +33,18 @@ export default {
       'expo-web-browser',
       'expo-notifications',
       ['expo-image-picker', { photosPermission: 'Pour envoyer vos documents de chauffeur.' }],
-      ['expo-location', { locationWhenInUsePermission: 'Votre position sert à trouver le chauffeur le plus proche.' }],
+      [
+        'expo-location',
+        {
+          locationWhenInUsePermission: 'Votre position sert à trouver le chauffeur le plus proche.',
+          locationAlwaysAndWhenInUsePermission:
+            'Si vous êtes chauffeur et disponible, votre position est partagée même en arrière-plan pour vous proposer des courses.',
+          // Suivi du chauffeur en arrière-plan
+          isAndroidBackgroundLocationEnabled: true,
+          isAndroidForegroundServiceEnabled: true,
+          isIosBackgroundLocationEnabled: true,
+        },
+      ],
     ],
     extra: {
       iosGoogleMaps: !!iosKey,

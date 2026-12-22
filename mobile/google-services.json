@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "169657004392",
+    "project_id": "motoapp-5e950",
+    "storage_bucket": "motoapp-5e950.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:169657004392:android:3fa8749b94033d3b5226dd",
+        "android_client_info": {
+          "package_name": "tn.moto.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBKW7EYunurbK-Y2rblyTLvdD-h9NK7FqE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
