@@ -34,5 +34,6 @@ function DriverHome({ session }: { session: Session }) {
 export default function Dashboard() {
   const { session } = useAuth();
   if (!session) return null;
-  return session.user.driver?.approved ? <DriverHome session={session} /> : <PendingApproval />;
+  // Une course en cours doit pouvoir être terminée même si l'approbation vient d'être retirée
+  return session.user.driver?.approved || session.activeRide ? <DriverHome session={session} /> : <PendingApproval />;
 }

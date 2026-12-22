@@ -56,6 +56,9 @@ export async function uploadDocuments(req: Request, res: Response) {
   const b = req.body ?? {};
   const set: Record<string, unknown> = {};
 
+  // Un nouvel envoi retire l'approbation : interdit pendant une course ou une demande
+  if (req.user.driver?.currentRide) throw fail(409, 'Terminez la course en cours avant de modifier vos documents');
+
   for (const k of DOC_KEYS) if (files[k]?.[0]) set[`driver.docs.${k}`] = files[k][0].filename;
   if (b.vehicleType === 'moto' || b.vehicleType === 'car') set['driver.vehicleType'] = b.vehicleType;
   if (b.model) set['driver.motoModel'] = str(b.model, 'modèle du véhicule', 60);

@@ -33,6 +33,7 @@ const CITIES: [string, number, number, number, number][] = [
   ['Tunis', 36.806, 10.170, 302, 5],
   ['Ariana', 36.866, 10.165, 96, 2],
   ['Ben Arous', 36.747, 10.222, 96, 2],
+  ['Manouba', 36.810, 10.096, 72, 2],
   ['Nabeul', 36.458, 10.725, 72, 1.5],
   ['Bizerte', 37.265, 9.855, 72, 1.5],
   ['Beja', 36.727, 9.182, 48, 2],
@@ -114,7 +115,7 @@ async function main() {
           vehicleType,
           motoModel: pick(vehicleType === 'car' ? CARS : MOTOS), // sert aussi pour le modèle de voiture
           plate: `TEST ${id}`,
-          documents: ['cin', 'license', 'registration', 'insurance'],
+          docs: { cin: 'test', license: 'test', registration: 'test', insurance: 'test' },
           approved: true,
           online: true,
           location: { type: 'Point' as const, coordinates: around(lat, lng, km) },

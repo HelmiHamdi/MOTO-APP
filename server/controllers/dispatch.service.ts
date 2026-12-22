@@ -9,6 +9,10 @@ import type { RideStatus, UserDoc } from '../types/index.js';
 
 type Id = unknown;
 
+// Rayon maximal de recherche. $geoNear trie par distance : le plus proche est toujours proposé en premier.
+// Les zones rurales (sud, nord-ouest) ont besoin d'un rayon large. Réglable avec MAX_RADIUS_KM.
+const MAX_RADIUS_KM = Number(process.env.MAX_RADIUS_KM) || Math.max(env.radiusKm, 30);
+
 const LABEL = { moto: 'Moto', car: 'Voiture' } as const;
 const dt = (m?: number | null) => `${((m ?? 0) / 1000).toFixed(3)} DT`;
 
@@ -53,7 +57,7 @@ export async function dispatch(rideId: Id) {
         near: { type: 'Point', coordinates: [ride.pickup.lng, ride.pickup.lat] },
         key: 'driver.location',
         distanceField: 'meters',
-        maxDistance: env.radiusKm * 1000,
+        maxDistance: MAX_RADIUS_KM * 1000,
         spherical: true,
         query: {
           _id: { $nin: ride.refusedBy },
@@ -135,7 +139,7 @@ export async function close(rideId: Id, filter: Record<string, unknown>, status:
   const ride = await broadcast(rideId);
   await notifyClient(ride);
   // Course annulée alors qu'un chauffeur l'avait acceptée : on le prévient
-  if (status === 'cancelled' && before.driver) await pushTo(before.driver, 'Course annulée', 'Le client a annulé la course.', { rideId: String(rideId) });
+  if (status === 'cancelled' && before.driver) await pushTo(before.driver, 'Course annulée', 'La course a été annulée.', { rideId: String(rideId) });
   return ride;
 }
 

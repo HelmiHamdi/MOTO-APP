@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ConfirmDialog, type ConfirmOptions } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
 import { adminApi, type AdminRide, type AdminStats, type AdminUser } from '@/services/api';
+import { createSocket } from '@/services/socket';
 import { colors } from '@/constants/colors';
 import { errorMessage } from '@/utils/format';
 
@@ -34,6 +35,11 @@ const FILTERS: Record<Tab, { label: string; value: string }[]> = {
 
 const STATUS: Record<string, { label: string; box: string; text: string }> = {
   searching: { label: 'En recherche', box: 'bg-amber-100', text: 'text-amber-700' },
+  accepted: { label: 'Acceptée', box: 'bg-sky-100', text: 'text-sky-700' },
+  arrived: { label: 'Au départ', box: 'bg-sky-100', text: 'text-sky-700' },
+  started: { label: 'En cours', box: 'bg-sky-100', text: 'text-sky-700' },
+  confirmed: { label: 'Confirmée', box: 'bg-emerald-100', text: 'text-emerald-700' },
+  no_driver: { label: 'Aucun chauffeur', box: 'bg-slate-100', text: 'text-slate-600' },
   completed: { label: 'Terminée', box: 'bg-emerald-100', text: 'text-emerald-700' },
   disputed: { label: 'Litige', box: 'bg-red-100', text: 'text-red-700' },
   cancelled: { label: 'Annulée', box: 'bg-slate-100', text: 'text-slate-600' },
@@ -69,10 +75,11 @@ export default function Admin() {
   // Retour à la première page quand l'onglet, le filtre ou la recherche change
   useEffect(() => { setPage(0); }, [tab, filter, query]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const id = ++latest.current; // ignore les réponses d'un ancien onglet
     const fresh = () => id === latest.current;
-    setLoading(true); setError('');
+    if (!silent) setLoading(true);
+    setError('');
     try {
       if (tab === 'home') { const d = await adminApi.stats(); if (fresh()) setStats(d); }
       else if (tab === 'rides') { const d = await adminApi.rides(rideFilter); if (fresh()) setRides(d); }
@@ -82,6 +89,21 @@ export default function Admin() {
   }, [tab, rideFilter]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Temps réel : le serveur envoie 'ride:update' aux administrateurs
+  const reload = useRef(load);
+  reload.current = load;
+  useEffect(() => {
+    const socket = createSocket();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer); // regroupe les événements rapprochés
+      timer = setTimeout(() => reload.current(true), 500);
+    };
+    socket.on('ride:update', refresh);
+    socket.on('connect', refresh); // rattrape ce qui a été manqué pendant une coupure
+    return () => { clearTimeout(timer); socket.disconnect(); };
+  }, []);
 
   const open = (t: Tab, f = '') => {
     if (t !== tab) { setUsers([]); setRides([]); setQuery(''); setTab(t); }
@@ -162,7 +184,7 @@ export default function Admin() {
         className="flex-1"
         contentContainerStyle={{ padding: 20, gap: 14 }}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} colors={[colors.brand]} tintColor={colors.brand} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} colors={[colors.brand]} tintColor={colors.brand} />}
       >
         {!!error && (
           <View className="flex-row items-center gap-2 rounded-2xl bg-brand-soft p-4">
@@ -363,7 +385,7 @@ function UserCard({ user: u, isDriver, onApprove, onBlock }: { user: AdminUser; 
 function RideCard({ ride, onCancel, onNote }: { ride: AdminRide; onCancel: () => void; onNote: (note: string) => void }) {
   const [note, setNote] = useState(ride.adminNote ?? '');
   const status = STATUS[ride.status] ?? { label: ride.status, box: 'bg-sky-100', text: 'text-sky-700' };
-  const canCancel = !['cancelled', 'completed', 'disputed'].includes(ride.status);
+  const canCancel = ['searching', 'accepted', 'arrived', 'started'].includes(ride.status);
   return (
     <Card>
       <View className="flex-row items-center justify-between">

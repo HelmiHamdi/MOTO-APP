@@ -10,6 +10,8 @@ import { initSocket } from './socket.js';
 // App Express seule (sans socket ni timer) : utilisée par Vercel (api/index.ts)
 export function createApp() {
   const app = express();
+  // Derrière un proxy (hébergeur) : sans cela, la limite de tentatives est partagée par tous les utilisateurs
+  app.set('trust proxy', 1);
   app.use(cors());
   app.use(express.json({ limit: '20kb' }));
   app.get('/', (_req, res) => void res.json({ ok: true, name: 'moto-tn-server' }));

@@ -6,9 +6,12 @@ export const sign = (id: string) => jwt.sign({ id }, env.jwtSecret, { expiresIn:
 
 export async function userFromToken(token: string) {
   try {
-    const { id } = jwt.verify(token, env.jwtSecret) as { id: string };
+    const { id, iat } = jwt.verify(token, env.jwtSecret) as { id: string; iat: number };
     const user = await User.findById(id);
-    return user && !user.blocked ? user : null;
+    if (!user || user.blocked) return null;
+    // Un changement de mot de passe invalide les anciennes sessions
+    if (user.passwordChangedAt && iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) return null;
+    return user;
   } catch {
     return null;
   }

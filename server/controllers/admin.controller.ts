@@ -48,6 +48,12 @@ export async function updateUser(req: Request, res: Response) {
   const stop = user.blocked || (user.role === 'driver' && !user.driver!.approved);
   if (stop && user.role === 'driver') user.driver!.online = false;
   await user.save();
+  // Un compte bloqué ne doit pas laisser une course ouverte (l'autre personne resterait coincée)
+  if (user.blocked) {
+    const open: RideStatus[] = ['searching', 'accepted', 'arrived', 'started'];
+    const mine = await Ride.find({ [user.role === 'driver' ? 'driver' : 'client']: user._id, status: { $in: open } }).select('_id');
+    for (const r of mine) await rides.close(r._id, { status: { $in: open } }, 'cancelled');
+  }
   if (stop && user.role === 'driver') {
     const offer = await Ride.findOne({ offeredTo: user._id, status: 'searching' });
     if (offer) await rides.refuse(offer._id, user._id);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { VehicleTypePicker, type VehicleType } from '@/components/auth/VehicleTypePicker';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { colors } from '@/constants/colors';
@@ -10,6 +11,8 @@ import type { Place } from '@/types';
 interface Props {
   places: Record<Field, Place | null>;
   selecting: Field;
+  vehicleType: VehicleType;
+  onVehicleType: (type: VehicleType) => void;
   onSelectField: (f: Field) => void;
   onSearch: (text: string) => void;
   onSubmit: () => void;
@@ -21,7 +24,7 @@ const FIELDS: { key: Field; label: string; dot: string }[] = [
   { key: 'dropoff', label: 'Arrivée', dot: 'bg-brand' },
 ];
 
-export function PlaceSelector({ places, selecting, onSelectField, onSearch, onSubmit, busy }: Props) {
+export function PlaceSelector({ places, selecting, vehicleType, onVehicleType, onSelectField, onSearch, onSubmit, busy }: Props) {
   const [text, setText] = useState('');
   const search = () => { if (text.trim()) { onSearch(text.trim()); setText(''); } };
 
@@ -41,6 +44,7 @@ export function PlaceSelector({ places, selecting, onSelectField, onSearch, onSu
         ))}
       </View>
       <Input icon="search" placeholder="Chercher une adresse en Tunisie" value={text} onChangeText={setText} returnKeyType="search" onSubmitEditing={search} />
+      <VehicleTypePicker label="Véhicule" value={vehicleType} onChange={onVehicleType} />
       <Button title="Voir le tarif" icon="pricetag" onPress={onSubmit} loading={busy} disabled={!places.pickup || !places.dropoff} />
     </>
   );

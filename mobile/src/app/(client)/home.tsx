@@ -22,13 +22,15 @@ function ClientHome({ session }: { session: Session }) {
         dropoff={ride?.dropoff ?? c.places.dropoff}
         path={ride?.path ?? quote?.path}
         driver={driver}
+        vehicle={ride?.driver?.driver?.vehicleType}
         onSelect={ride || quote ? undefined : c.choose}
       />
       <Sheet>
         {ride?.status === 'completed' ? <ArrivalConfirm key={ride._id} ride={ride} onAnswer={c.confirmArrival} busy={c.busy} />
           : ride ? <RideTracking ride={ride} onCancel={c.cancel} onReset={c.reset} busy={c.busy} />
           : quote ? <QuoteCard quote={quote} onAccept={c.order} onRefuse={c.clearQuote} busy={c.busy} />
-          : <PlaceSelector places={c.places} selecting={c.selecting} onSelectField={c.setSelecting} onSearch={c.search} onSubmit={c.askPrice} busy={c.busy} />}
+          : <PlaceSelector places={c.places} selecting={c.selecting} vehicleType={c.vehicleType} onVehicleType={c.setVehicleType}
+              onSelectField={c.setSelecting} onSearch={c.search} onSubmit={c.askPrice} busy={c.busy} />}
       </Sheet>
     </KeyboardAvoidingView>
   );

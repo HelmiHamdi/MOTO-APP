@@ -17,8 +17,8 @@ export interface User {
     online: boolean;
     plate: string;
     motoModel: string;
-    vehicleType?: 'moto' | 'car';   // nouveau
-    docsComplete?: boolean;         // nouveau
+    vehicleType?: 'moto' | 'car';
+    docsComplete?: boolean;
   };
 }
 export interface Place { lat: number; lng: number; address: string }
@@ -27,7 +27,7 @@ export interface Person {
   _id: string;
   name: string;
   phone: string;
-  driver?: { motoModel: string; plate: string; location?: { coordinates: [number, number] } };
+  driver?: { motoModel: string; plate: string; vehicleType?: 'moto' | 'car'; location?: { coordinates: [number, number] } };
 }
 export interface Trip {
   _id: string;

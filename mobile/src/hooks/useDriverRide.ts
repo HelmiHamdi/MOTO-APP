@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Vibration } from 'react-native';
+import { AppState, Vibration } from 'react-native';
 import * as Location from 'expo-location';
 import type { Socket } from 'socket.io-client';
 import { authApi, driverApi } from '@/services/api';
@@ -23,22 +23,34 @@ export function useDriverRide(session: Session) {
   useEffect(() => {
     const s = createSocket();
     socket.current = s;
-    s.on('connect', () => {
-      send();
+
+    const sync = () => {
       authApi.me().then((me) => {
         setOnline(!!me.user.driver?.online);
         setOffer(me.offer);
         setRide(me.activeRide);
       }).catch(() => {});
-    });
+    };
+
+    s.on('connect', () => { send(); sync(); });
     s.on('ride:offer', (o: Ride) => { setOffer(o); Vibration.vibrate([0, 600, 300, 600]); });
     s.on('ride:offer-closed', () => setOffer(null));
     s.on('ride:update', (r: Ride) => {
+      const active = ACTIVE.includes(r.status);
       setOffer((o) => (o?._id === r._id && r.status !== 'searching' ? null : o));
-      setRide(ACTIVE.includes(r.status) ? r : null);
-      if (!ACTIVE.includes(r.status)) reload();
+      // La mise à jour d'une ancienne course ne doit pas effacer la course en cours
+      setRide((current) => (active ? r : current?._id === r._id ? null : current));
+      if (!active) reload();
     });
-    return () => { s.disconnect(); };
+
+    // Retour au premier plan (ex. après une notification) : on se resynchronise
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      if (!s.connected) s.connect();
+      else { send(); sync(); }
+    });
+
+    return () => { sub.remove(); s.disconnect(); };
   }, [send, reload]);
 
   return {

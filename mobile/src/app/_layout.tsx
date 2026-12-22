@@ -1,4 +1,5 @@
 import '../../global.css';
+import '@/services/locationTask';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

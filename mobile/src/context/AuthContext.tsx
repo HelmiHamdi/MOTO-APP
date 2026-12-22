@@ -58,6 +58,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (session?.user.role === 'driver') await driverApi.setOnline(false).catch(() => {});
+    // Ce téléphone ne doit plus recevoir les notifications de ce compte
+    await authApi.savePushToken('').catch(() => {});
     await storage.clear();
     setAuthToken(null);
     setSessionState(null);
