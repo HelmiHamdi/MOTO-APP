@@ -34,8 +34,11 @@ function Navigator() {
         <Stack.Screen name="driver-documents" />
         <Stack.Screen name="driver-earnings" options={{ headerShown: true, title: 'Mes revenus' }} />
       </Stack.Protected>
-      {/* Écran « Modifier le mot de passe » : accessible à tout utilisateur connecté */}
-      <Stack.Protected guard={!!role}><Stack.Screen name="change-password" /></Stack.Protected>
+        {/* Écrans accessibles à tout utilisateur connecté */}
+      <Stack.Protected guard={!!role}>
+        <Stack.Screen name="change-password" />
+        <Stack.Screen name="edit-profile" />
+      </Stack.Protected>
     </Stack>
   );
 }

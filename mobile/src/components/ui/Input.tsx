@@ -9,22 +9,25 @@ type Props = TextInputProps & {
   error?: string;
 };
 
+const RED = '#dc2626';
+
 /**
  * Champ de saisie. Si secureTextEntry est passé, une icône « œil »
  * permet d'afficher / masquer le mot de passe.
+ * En cas d'erreur : bordure, icône et message en rouge.
  */
 export const Input = forwardRef<TextInput, Props>(function Input({ label, icon, error, secureTextEntry, style, ...rest }, ref) {
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
   const isPassword = !!secureTextEntry;
 
-  const border = error ? 'border-brand' : focused ? 'border-ink' : 'border-line';
+  const border = error ? 'border-red-600' : focused ? 'border-ink' : 'border-line';
 
   return (
     <View className="gap-2">
       {!!label && <Text className="text-sm font-semibold text-ink">{label}</Text>}
       <View className={`h-14 flex-row items-center rounded-2xl border bg-surface px-4 ${border}`}>
-        {!!icon && <Ionicons name={icon} size={20} color={focused ? colors.ink : colors.muted} />}
+        {!!icon && <Ionicons name={icon} size={20} color={error ? RED : focused ? colors.ink : colors.muted} />}
         <TextInput
           ref={ref}
           {...rest}
@@ -49,7 +52,7 @@ export const Input = forwardRef<TextInput, Props>(function Input({ label, icon, 
           </Pressable>
         )}
       </View>
-      {!!error && <Text className="text-xs text-brand">{error}</Text>}
+      {!!error && <Text className="text-xs font-semibold text-red-600">{error}</Text>}
     </View>
   );
 });

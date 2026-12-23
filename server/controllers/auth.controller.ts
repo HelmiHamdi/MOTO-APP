@@ -23,7 +23,7 @@ const passwordOf = (v: unknown, label = 'mot de passe') => {
   return p;
 };
 
-const publicUser = (u: UserDoc) => ({
+export const publicUser = (u: UserDoc) => ({
   id: u.id, role: u.role,
   firstName: u.firstName, lastName: u.lastName, name: u.name,
   email: u.email, emailVerified: u.emailVerified, phone: u.phone,
@@ -34,7 +34,7 @@ const publicUser = (u: UserDoc) => ({
   } : undefined,
 });
 
-const session = (user: UserDoc) => ({ token: sign(user.id), user: publicUser(user) });
+export const session = (user: UserDoc) => ({ token: sign(user.id), user: publicUser(user) });
 
 /* ---------- Inscription : le compte est créé puis un OTP est envoyé ---------- */
 export async function register(req: Request, res: Response) {

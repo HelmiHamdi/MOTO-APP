@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { OtpInput } from '@/components/ui/OtpInput';
-import { AuthScreen, ErrorBox } from '@/components/auth/AuthScreen';
+import { AuthScreen, ErrorBox, SuccessBox, pause } from '@/components/auth/AuthScreen';
 import { useAuth } from '@/context/AuthContext';
 import { resendsLeft, useEmailOtp } from '@/hooks/useEmailOtp';
 import { authApi } from '@/services/api';
@@ -33,6 +33,7 @@ export default function VerifyOtp() {
     if (!otp.ready || sent.current) return;
     sent.current = true;
     otp.send(email)
+      .then(() => setInfo('Code envoyé à votre adresse e-mail'))
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setSending(false));
   }, [otp.ready, email]);
@@ -45,24 +46,28 @@ export default function VerifyOtp() {
 
   const submit = async (value = code) => {
     if (value.length < 6 || busy) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setInfo('');
     try {
       await otp.verify(value);
       if (purpose === 'reset') {
+        setInfo('Code correct !');
+        await pause();
         // La session Clerk reste ouverte jusqu'à l'enregistrement du nouveau mot de passe
         router.replace({ pathname: '/reset-password', params: { email } });
       } else {
         const res = await authApi.verifyEmail(await otp.getToken());
         await otp.finish();
+        setInfo('Compte vérifié avec succès !');
+        await pause();
         await setSession(res);
       }
-    } catch (e) { setError(errorMessage(e)); setCode(''); }
+    } catch (e) { setInfo(''); setError(errorMessage(e)); setCode(''); }
     setBusy(false);
   };
 
   const resend = async () => {
     setError(''); setInfo('');
-    try { await otp.resend(); setTimer(60); setInfo('Nouveau code envoyé ✔'); }
+    try { await otp.resend(); setTimer(60); setInfo('Nouveau code envoyé !'); }
     catch (e) { setError(errorMessage(e)); }
   };
 
@@ -79,11 +84,11 @@ export default function VerifyOtp() {
         </View>
       ) : (
         <View className="mt-2">
-          <OtpInput value={code} error={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) submit(v); }} />
+          <OtpInput value={code} error={!!error} onChange={(v) => { setCode(v); setError(''); if (v) setInfo(''); if (v.length === 6) submit(v); }} />
         </View>
       )}
       <ErrorBox message={error} />
-      {!!info && <Text className="text-center font-medium text-emerald-600">{info}</Text>}
+      <SuccessBox message={info} />
 
       <Button title="Vérifier" onPress={() => submit()} loading={busy} disabled={sending || code.length < 6} />
 

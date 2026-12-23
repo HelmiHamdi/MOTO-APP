@@ -37,6 +37,10 @@ export const authApi = {
 
   // Notifications push
   savePushToken: (token: string) => request<Ok>('/me/push-token', { token }),
+
+  // Mettre à jour le profil (connecté : le token est ajouté par request)
+  updateProfile: (body: { firstName: string; lastName: string; phone: string; motoModel?: string; plate?: string }) =>
+    request<AuthSession>('/me', body, 'PATCH'),
 };
 
 export const rideApi = {

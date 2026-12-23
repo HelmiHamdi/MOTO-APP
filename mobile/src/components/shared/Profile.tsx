@@ -65,6 +65,8 @@ export function Profile({ children }: { children?: ReactNode }) {
     ] : []),
   ];
 
+  const editProfile = () => router.push('/edit-profile');
+
   const askSignOut = () => {
     setError('');
     setDialog({
@@ -92,7 +94,7 @@ export function Profile({ children }: { children?: ReactNode }) {
       <View style={{ height: topSpace, backgroundColor: C.page }} />
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-        {/* Fond rouge clair arrondi derrière l'avatar */}
+        {/* Fond arrondi derrière l'avatar */}
         <View style={{ height: 150, overflow: 'hidden', alignItems: 'center' }}>
           <View style={{ position: 'absolute', bottom: 0, width: 640, height: 640, borderRadius: 320, backgroundColor: C.top }} />
           <Pressable onPress={() => router.push('/change-password')} accessibilityLabel="Modifier le mot de passe"
@@ -144,6 +146,7 @@ export function Profile({ children }: { children?: ReactNode }) {
           {tab === 'infos' ? (
             <View style={{ gap: 10 }}>
               {rows.map(([icon, label, value]) => <InfoRow key={label} icon={icon} label={label} value={value} />)}
+              <ActionButton icon="create-outline" label="Modifier mes informations" filled onPress={editProfile} />
             </View>
           ) : (
             <View style={{ gap: 12 }}>
